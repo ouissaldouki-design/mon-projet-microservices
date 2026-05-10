@@ -13,6 +13,13 @@ function App() {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
 
+  let userId = null;
+  if (token) {
+    try {
+      userId = JSON.parse(atob(token.split('.')[1])).userId;
+    } catch (e) {}
+  }
+
   useEffect(() => {
     fetchProducts();
     if (token) {
@@ -31,7 +38,9 @@ function App() {
 
   const fetchOrders = async () => {
     try {
-      const res = await axios.get(`${ORDER_URL}/orders`);
+      const res = await axios.get(`${ORDER_URL}/orders`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
       setOrders(res.data);
     } catch (err) {
       console.error('Error fetching orders:', err);
@@ -64,23 +73,58 @@ function App() {
   };
 
   const handleCreateProduct = async () => {
+    if (!token) return alert('Please login first');
     const name = prompt('Product Name:');
     const price = prompt('Product Price:');
     if (!name || !price) return;
     try {
-      await axios.post(`${PRODUCT_URL}/products`, { name, price: Number(price), stock: 10 });
+      await axios.post(`${PRODUCT_URL}/products`, 
+        { name, price: Number(price), stock: 10 },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
       fetchProducts();
     } catch (err) {
       alert('Error creating product');
     }
   };
 
+  const handleEditProduct = async (product) => {
+    if (!token) return alert('Please login first');
+    const name = prompt('New Product Name:', product.name);
+    const price = prompt('New Product Price:', product.price);
+    if (!name || !price) return;
+    try {
+      await axios.put(`${PRODUCT_URL}/products/${product._id}`, 
+        { name, price: Number(price) },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      fetchProducts();
+    } catch (err) {
+      alert('Error updating product (you might not be the owner)');
+    }
+  };
+
+  const handleDeleteProduct = async (productId) => {
+    if (!token) return alert('Please login first');
+    if (!window.confirm('Are you sure you want to delete this product?')) return;
+    try {
+      await axios.delete(`${PRODUCT_URL}/products/${productId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      fetchProducts();
+    } catch (err) {
+      alert('Error deleting product (you might not be the owner)');
+    }
+  };
+
   const handleOrder = async (productId) => {
     if (!token) return alert('Please login first');
     try {
-      // Decode token to get userId (simplistic approach for demo)
-      const userId = JSON.parse(atob(token.split('.')[1])).userId;
-      await axios.post(`${ORDER_URL}/orders`, { userId, productId, quantity: 1 });
+      // Decode token is now safely done above, but we can still use userId here
+      await axios.post(`${ORDER_URL}/orders`, 
+        { userId, productId, quantity: 1 },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
       alert('Order placed successfully!');
       fetchOrders();
     } catch (err) {
@@ -112,8 +156,19 @@ function App() {
           {products.map(p => (
             <div key={p._id} className="card">
               <h3>{p.name}</h3>
-              <p>${p.price}</p>
-              <button onClick={() => handleOrder(p._id)}>Buy</button>
+              <p style={{ fontStyle: 'italic', fontSize: '0.9em', color: '#666', margin: '10px 0' }}>
+                {p.description}
+              </p>
+              <p><strong>${p.price}</strong></p>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '15px' }}>
+                <button onClick={() => handleOrder(p._id)} style={{ flex: 1, background: '#28a745' }}>Buy</button>
+                {userId && p.ownerId === userId && (
+                  <>
+                    <button onClick={() => handleEditProduct(p)} style={{ flex: 1, background: '#e0a800', color: 'black' }}>Edit</button>
+                    <button onClick={() => handleDeleteProduct(p._id)} style={{ flex: 1, background: '#c82333', color: 'white' }}>Delete</button>
+                  </>
+                )}
+              </div>
             </div>
           ))}
         </div>

@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
-const { OpenAI } = require('openai');
 const authMiddleware = require('./authMiddleware');
 
 const app = express();
@@ -39,14 +38,10 @@ const productSchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: { type: String },
   price: { type: Number, required: true },
-  stock: { type: Number, default: 0 }
+  stock: { type: Number, default: 0 },
+  ownerId: { type: String }
 });
 const Product = mongoose.model('Product', productSchema);
-
-// AI setup
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'dummy_key',
-});
 
 /**
  * @swagger
@@ -93,22 +88,96 @@ app.post('/products', authMiddleware, async (req, res, next) => {
     const { name, price, stock } = req.body;
     let description = "Description par défaut.";
     
-    // Attempt AI Generation if key is valid (dummy key will fail)
-    if (process.env.OPENAI_API_KEY) {
-        try {
-            const completion = await openai.chat.completions.create({
-                messages: [{ role: "system", content: `Génère une courte description accrocheuse pour le produit: ${name}` }],
-                model: "gpt-3.5-turbo",
-            });
-            description = completion.choices[0].message.content;
-        } catch (aiError) {
-            console.error("AI Generation failed, using default description.", aiError.message);
+    try {
+        const prompt = encodeURIComponent(`Génère une courte description très vendeuse en une phrase pour un produit nommé: ${name}`);
+        const response = await fetch(`https://text.pollinations.ai/prompt/${prompt}`);
+        if (response.ok) {
+            description = await response.text();
         }
+    } catch (aiError) {
+        console.error("AI Generation failed, using default description.", aiError.message);
     }
 
-    const product = new Product({ name, description, price, stock });
+    const ownerId = req.user.userId;
+    const product = new Product({ name, description, price, stock, ownerId });
     await product.save();
     res.status(201).json(product);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /products/{id}:
+ *   put:
+ *     summary: Update a product (secured, owner only)
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name:
+ *                 type: string
+ *               price:
+ *                 type: number
+ *     responses:
+ *       200:
+ *         description: Product updated
+ *       403:
+ *         description: Forbidden
+ */
+app.put('/products/:id', authMiddleware, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { name, price } = req.body;
+    const product = await Product.findById(id);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    if (product.ownerId !== req.user.userId) return res.status(403).json({ error: 'You are not the owner of this product' });
+    
+    product.name = name || product.name;
+    product.price = price || product.price;
+    await product.save();
+    res.json(product);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /products/{id}:
+ *   delete:
+ *     summary: Delete a product (secured, owner only)
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Product deleted
+ *       403:
+ *         description: Forbidden
+ */
+app.delete('/products/:id', authMiddleware, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const product = await Product.findById(id);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    if (product.ownerId !== req.user.userId) return res.status(403).json({ error: 'You are not the owner of this product' });
+    
+    await Product.findByIdAndDelete(id);
+    res.json({ message: 'Product deleted successfully' });
   } catch (error) {
     next(error);
   }
