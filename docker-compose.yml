@@ -1,0 +1,97 @@
+version: '3.8'
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    networks:
+      - microservices-net
+
+  auth-db:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    networks:
+      - microservices-net
+
+  product-db:
+    image: mongo:latest
+    ports:
+      - "27018:27017"
+    networks:
+      - microservices-net
+
+  order-db:
+    image: mongo:latest
+    ports:
+      - "27019:27017"
+    networks:
+      - microservices-net
+
+  auth-service:
+    build: ./auth-service
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - MONGO_URI=mongodb://auth-db:27017/auth
+      - JWT_SECRET=supersecret
+    depends_on:
+      - auth-db
+    networks:
+      - microservices-net
+
+  product-service:
+    build: ./product-service
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - MONGO_URI=mongodb://product-db:27017/product
+    depends_on:
+      - product-db
+    networks:
+      - microservices-net
+
+  order-service:
+    build: ./order-service
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+      - MONGO_URI=mongodb://order-db:27017/order
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      - order-db
+      - rabbitmq
+    networks:
+      - microservices-net
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_AUTH_URL=http://localhost:3001
+      - VITE_PRODUCT_URL=http://localhost:3002
+      - VITE_ORDER_URL=http://localhost:3003
+    networks:
+      - microservices-net
+
+  notification-service:
+    build: ./notification-service
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      - rabbitmq
+    networks:
+      - microservices-net
+
+networks:
+  microservices-net:
+    driver: bridge

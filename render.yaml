@@ -1,0 +1,55 @@
+# render.yaml
+# Configuration for Render.com deployment
+
+services:
+  - type: web
+    name: auth-service
+    env: node
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: PORT
+        value: 3001
+      - key: MONGO_URI
+        value: # ADD YOUR MONGODB ATLAS URI HERE
+      - key: JWT_SECRET
+        value: supersecret # Change this in production
+    
+  - type: web
+    name: product-service
+    env: node
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: PORT
+        value: 3002
+      - key: MONGO_URI
+        value: # ADD YOUR MONGODB ATLAS URI HERE
+      - key: JWT_SECRET
+        value: supersecret
+      - key: OPENAI_API_KEY
+        value: # ADD YOUR OPENAI KEY HERE
+        
+  - type: web
+    name: order-service
+    env: node
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: PORT
+        value: 3003
+      - key: MONGO_URI
+        value: # ADD YOUR MONGODB ATLAS URI HERE
+      - key: JWT_SECRET
+        value: supersecret
+      - key: RABBITMQ_URL
+        value: # ADD YOUR CLOUD RABBITMQ URL (e.g. CloudAMQP)
+        
+  - type: worker
+    name: notification-service
+    env: node
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: RABBITMQ_URL
+        value: # ADD YOUR CLOUD RABBITMQ URL

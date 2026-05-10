@@ -1,0 +1,62 @@
+###
+# REST Client file to test APIs easily
+###
+
+@auth_url = http://localhost:3001
+@product_url = http://localhost:3002
+@order_url = http://localhost:3003
+
+# Variables to store dynamically
+@username = testuser
+@password = testpass123
+
+### 1. Register a new user
+POST {{auth_url}}/register
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### 2. Login and get token
+# @name login
+POST {{auth_url}}/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Save token to a variable (Requires REST Client extension to parse response)
+@authToken = {{login.response.body.token}}
+
+### 3. Get all products (unsecured or secured depending on route, currently unsecured)
+GET {{product_url}}/products
+
+### 4. Create a new product (Secured, triggers AI Description Generation)
+# NOTE: If no valid OPENAI_API_KEY is provided in the environment, it will use a default description.
+POST {{product_url}}/products
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "name": "Super Laptop Pro",
+  "price": 1299.99,
+  "stock": 50
+}
+
+### 5. Place a new order (Secured, triggers RabbitMQ event)
+POST {{order_url}}/orders
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "productId": "REPLACE_WITH_ACTUAL_PRODUCT_ID_FROM_ABOVE",
+  "quantity": 1
+}
+
+### 6. Get all orders for logged-in user (Secured)
+GET {{order_url}}/orders
+Authorization: Bearer {{authToken}}
